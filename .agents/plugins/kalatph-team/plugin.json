@@ -1,0 +1,13 @@
+{
+  "name": "kalatph-team",
+  "displayName": "KalatPH Production Team",
+  "version": "1.0.0",
+  "description": "Full-stack software production team of specialist agents for KalatPH covering architecture, UI/UX auditing, bug hunting & QA, security/trust & safety, frontend, backend, DevOps/SRE, product planning, and growth/marketing/sales.",
+  "author": "Twive / KalatPH",
+  "repository": "https://github.com/DeanTwive/KalatPH",
+  "suggestedPrompts": [
+    "Have the architect and product manager review our v0.1 MVP scope",
+    "Run the UI auditor and bug hunter on the latest frontend changes",
+    "Ask the growth & sales agent to design our invite-tree launch campaign and VIP funnel"
+  ]
+}

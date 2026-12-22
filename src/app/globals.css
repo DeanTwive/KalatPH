@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   KalatPH v0.1 Design System — Elevated Dark-First Semantic Tokens
+   Strict 4pt / 8pt Grid • WCAG 2.1 AA Verified (>= 4.5:1) • Zero Raw Colors
+   ========================================================================== */
+
+:root {
+  --surface-canvas: #0d0f14;
+  --surface-card: #141821;
+  --surface-elevated: #1c2230;
+  --surface-hover: #212838;
+  --surface-scrim: rgba(13, 15, 20, 0.82);
+  --border-subtle: #262e40;
+  --border-strong: #364159;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #a3b1c6;
+  --text-muted: #8492aa;
+
+  /* Solid primary CTA (#e11d48 + #fff = 4.70:1; hover #be123c + #fff = 6.29:1) */
+  --accent-primary: #e11d48;
+  --accent-primary-hover: #be123c;
+  --accent-on-primary: #ffffff;
+  /* Text/icon ink on dark/tonal surfaces (#fb7185 on #1c2230 = 5.91:1) */
+  --accent-text: #fb7185;
+  --accent-tonal: rgba(225, 29, 72, 0.16);
+
+  --semantic-verified: #38bdf8;
+  --semantic-verified-tonal: rgba(56, 189, 248, 0.14);
+  --semantic-vip: #f59e0b;
+  --semantic-success: #22c55e;
+  --semantic-success-tonal: rgba(34, 197, 94, 0.14);
+  --semantic-warning: #facc15;
+  --semantic-warning-tonal: rgba(234, 179, 8, 0.14);
+  /* Solid danger CTA (#dc2626 + #fff = 4.83:1) & text ink (#f87171 = 5.61:1) */
+  --semantic-danger: #dc2626;
+  --semantic-danger-text: #f87171;
+  --semantic-danger-tonal: rgba(220, 38, 38, 0.16);
+  --semantic-on-danger: #ffffff;
+  --semantic-on-bright: #0d0f14;
+}
+
+html,
+body {
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Stealth Mode (< 50ms client-side blur, frame-0 gating, tap-to-peek ONLY — no accidental hover unblur) */
+html[data-stealth="true"] .stealth-blur {
+  filter: blur(18px);
+  user-select: none;
+  transition: filter 150ms ease-out;
+}
+
+html[data-stealth="true"] .stealth-blur[data-peek="true"] {
+  filter: blur(0px);
+  user-select: auto;
+}
+
+html[data-stealth="true"] .stealth-hide-preview,
+html[data-stealth="true"] .stealth-hide {
+  display: none;
+}
+
+html:not([data-stealth="true"]) .stealth-only {
+  display: none;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle shimmer for exact-geometry skeletons */
+@keyframes kalat-shimmer {
+  0% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+
+.skeleton-pulse {
+  background-color: var(--surface-elevated);
+  animation: kalat-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* Hide horizontal scrollbar on space chip bar cleanly */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

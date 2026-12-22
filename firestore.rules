@@ -1,0 +1,911 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (KalatPH v0.1.0)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Public-safe profile — ZERO PII/email stored here.
+// Fields:
+//   - uid: string (required, immutable, must equal {uid}, 1..128 chars)
+//   - username: string (required, immutable, ^[a-zA-Z0-9_]{3,24}$)
+//   - displayName: string (required, 1..40 chars)
+//   - trustTier: int (required, 0 | 1; 0 on create; immutable by self)
+//   - role: string (required, 'user' | 'moderator' | 'admin'; 'user' on create; admin-only update)
+//   - isVerifiedCreator: bool (required, false on create; admin-only update)
+//   - activeDaysCount: int (required, 1..100000; 1 on create; +1 only when lastActiveDate changes)
+//   - netUpvotesCount: int (required, 0..100000000; 0 on create; immutable by self)
+//   - meaningfulPostsCount: int (required, 0..10000000; 0 on create; +1 per update by self)
+//   - stealthDefault: bool (required, false on create; user-mutable)
+//   - lastActiveDate: string (required, YYYY-MM-DD)
+//   - createdAt: int (required, immutable, epoch ms)
+//
+// Collection: user_private
+// Document ID: {uid} (Firebase Auth UID)
+// Strictly owner-only private PII document.
+// Fields:
+//   - email: string (required, valid email, <= 254 chars)
+//   - ageConfirmedAt: int (required, immutable, epoch ms)
+//   - createdAt: int (required, immutable, epoch ms)
+//
+// Subcollection: users/{uid}/wards
+// Document ID: {threadId}
+// Owner-only 1-Tap Ward bookmarks.
+// Fields:
+//   - threadId: string (required, immutable, must equal {threadId}, 1..128 chars)
+//   - threadTitle: string (required, immutable, 1..200 chars)
+//   - spaceSlug: string (required, immutable, valid SpaceSlug)
+//   - flair: string (required, immutable, 1..40 chars)
+//   - notifyOnOpPost: bool (required, owner-mutable)
+//   - savedAt: int (required, immutable, epoch ms)
+//
+// Subcollection: users/{uid}/blocks
+// Document ID: {blockedUid}
+// Owner-only personal user block list.
+// Fields:
+//   - blockedUid: string (required, immutable, must equal {blockedUid}, != {uid}, 1..128 chars)
+//   - createdAt: int (required, epoch ms)
+//
+// Collection: threads
+// Document ID: auto-generated {threadId}
+// Fields:
+//   - spaceSlug: string (required, immutable, 'tambayan'|'confessions'|'ask-advice'|'originals'|'r4r')
+//   - authorId: string | null (required, immutable, uid or null for confessions Throwaway Alias)
+//   - authorHandle: string (required, immutable, 3..32 chars)
+//   - authorTier: int (required, immutable, 0 | 1)
+//   - authorVerified: bool (required, immutable)
+//   - isAnonymous: bool (required, immutable)
+//   - title: string (required, immutable, 5..180 chars)
+//   - bodyMarkdown: string (required, immutable, 10..20000 chars)
+//   - contentWarning: string | null (required, immutable, null or 1..80 chars)
+//   - flair: string (required, immutable, 1..40 chars)
+//   - tags: list<string> (required, immutable, max 5 items, each 1..30 chars)
+//   - isPinned: bool (required, false on non-staff create; staff-mutable)
+//   - isLocked: bool (required, false on non-staff create; staff-mutable)
+//   - status: string (required, 'published'|'quarantined'|'removed'; 'published' on create; staff-mutable)
+//   - upvotesCount: int (required, 0..10000000; 1 on non-staff create; tx-verified vote toggle)
+//   - commentsCount: int (required, 0..10000000; 0 on non-staff create; +1 on comment)
+//   - bookmarksCount: int (required, 0..10000000; 0 on non-staff create; +-1 on ward toggle)
+//   - hotScore: number (required, -1e9..1e9; bounded on create and vote toggle)
+//   - createdAt: int (required, immutable, epoch ms)
+//   - updatedAt: int (required, epoch ms, >= createdAt)
+//
+// Subcollection: threads/{threadId}/votes
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - kind: string (required, 'upvote')
+//   - createdAt: int (required, epoch ms)
+//
+// Collection: comments
+// Document ID: auto-generated {commentId}
+// Fields:
+//   - threadId: string (required, immutable, 1..128 chars)
+//   - authorId: string | null (required, immutable, == auth.uid on create)
+//   - authorHandle: string (required, immutable, 3..32 chars)
+//   - authorTier: int (required, immutable, 0 | 1)
+//   - authorVerified: bool (required, immutable)
+//   - isAnonymous: bool (required, immutable, false on create)
+//   - parentId: string | null (required, immutable, null if depth==0 else 1..128 chars)
+//   - rootId: string | null (required, immutable, null if depth==0 else 1..128 chars)
+//   - depth: int (required, immutable, 0 | 1 | 2)
+//   - bodyMarkdown: string (required, immutable, 2..5000 chars)
+//   - upvotesCount: int (required, 0..10000000; 1 on create; +1 per update)
+//   - repliesCount: int (required, 0..10000000; 0 on create; +1 per update)
+//   - isOpReply: bool (required, immutable)
+//   - status: string (required, 'published'|'quarantined'|'removed'; 'published' on create; staff-mutable)
+//   - createdAt: int (required, immutable, epoch ms)
+//
+// Collection: reports
+// Document ID: auto-generated {reportId}
+// Fields:
+//   - reporterId: string (required, immutable, == auth.uid on create, 1..128 chars)
+//   - targetType: string (required, immutable, 'thread'|'comment'|'user')
+//   - targetId: string (required, immutable, 1..128 chars)
+//   - targetPreview: string (required, immutable, 0..140 chars)
+//   - category: string (required, immutable, 'ncii'|'underage'|'doxxing'|'scam'|'spam'|'harassment'|'dmca')
+//   - severity: int (required, immutable, 1 | 2 | 3 | 4)
+//   - notes: string (required, immutable, 0..1000 chars)
+//   - status: string (required, 'open'|'actioned'|'dismissed'; 'open' on create; staff transition only)
+//   - createdAt: int (required, immutable, epoch ms)
+//   - resolvedAt: int (optional, staff-only on resolution, >= createdAt)
+//   - resolvedById: string (optional, staff-only on resolution, == auth.uid)
+//
+// Collection: takedown_requests
+// Document ID: {caseCode} (^TD-[A-Z0-9]{1,12}$)
+// Public account-free creation (RA 9995 / DMCA takedown portal); staff-only read/update.
+// Fields:
+//   - caseCode: string (required, immutable, must equal {caseCode})
+//   - claimType: string (required, immutable, 'ncii'|'csam'|'doxxing'|'dmca')
+//   - targetUrl: string (required, immutable, 3..500 chars)
+//   - claimantContact: string (required, immutable, 3..180 chars)
+//   - notes: string (required, immutable, 0..2000 chars)
+//   - status: string (required, 'open'|'in_review'|'purged'; 'open' on create; staff transition only)
+//   - createdAt: int (required, immutable, epoch ms)
+//   - resolvedAt: int (optional, staff-only on update, >= createdAt)
+//   - resolvedById: string (optional, staff-only on update, == auth.uid)
+//
+// Collection: mod_audit_logs
+// Document ID: auto-generated {logId}
+// Strictly append-only immutable moderation audit trail (staff read/create only).
+// Fields:
+//   - actorId: string (required, == auth.uid, 1..128 chars)
+//   - actorHandle: string (required, 1..32 chars)
+//   - action: string (required, 1..64 chars)
+//   - targetType: string (required, 'thread'|'comment'|'report'|'user')
+//   - targetId: string (required, 1..128 chars)
+//   - reasonCode: string (required, 1..64 chars)
+//   - createdAt: int (required, epoch ms)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidDateKey(dateStr) {
+      return dateStr is string &&
+        dateStr.size() == 10 &&
+        dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Allows +-5 minutes client clock skew against server time for epoch-ms timestamps
+    function isRecentEpochMs(ms) {
+      let nowMs = request.time.toMillis();
+      return ms is int &&
+        ms >= nowMs - 300000 &&
+        ms <= nowMs + 300000;
+    }
+
+    function isValidSpaceSlug(slug) {
+      return slug is string &&
+        slug in ['tambayan', 'confessions', 'ask-advice', 'originals', 'r4r'];
+    }
+
+    function isValidContentStatus(status) {
+      return status is string &&
+        status in ['published', 'quarantined', 'removed'];
+    }
+
+    function isValidTagItem(tag) {
+      return tag is string && tag.size() >= 1 && tag.size() <= 30;
+    }
+
+    function isValidTags(tags) {
+      return tags is list &&
+        tags.size() <= 5 &&
+        (tags.size() < 1 || isValidTagItem(tags[0])) &&
+        (tags.size() < 2 || isValidTagItem(tags[1])) &&
+        (tags.size() < 3 || isValidTagItem(tags[2])) &&
+        (tags.size() < 4 || isValidTagItem(tags[3])) &&
+        (tags.size() < 5 || isValidTagItem(tags[4]));
+    }
+
+    // ===============================================================
+    // Authority & RBAC Helpers
+    // ===============================================================
+    // Role and trustTier are strictly immutable by self in users/{uid}
+    // and can only be promoted via Auth custom claims, Admin SDK, or an admin.
+
+    function userDocExists() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasAdminClaim() {
+      return isAuthenticated() &&
+        ('role' in request.auth.token) &&
+        request.auth.token.role == 'admin';
+    }
+
+    function hasStaffClaim() {
+      return isAuthenticated() &&
+        ('role' in request.auth.token) &&
+        request.auth.token.role in ['moderator', 'admin'];
+    }
+
+    function isAdmin() {
+      return hasAdminClaim() ||
+        (userDocExists() && currentUserData().role == 'admin');
+    }
+
+    function isStaff() {
+      return hasStaffClaim() ||
+        (userDocExists() && currentUserData().role in ['moderator', 'admin']);
+    }
+
+    function isEstablishedOrStaff() {
+      return isStaff() ||
+        (userDocExists() && currentUserData().trustTier >= 1);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      let fields = [
+        'uid',
+        'username',
+        'displayName',
+        'trustTier',
+        'role',
+        'isVerifiedCreator',
+        'activeDaysCount',
+        'netUpvotesCount',
+        'meaningfulPostsCount',
+        'stealthDefault',
+        'lastActiveDate',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.uid is string && data.uid == uid && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.username is string && data.username.matches('^[a-zA-Z0-9_]{3,24}$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.trustTier is int && data.trustTier in [0, 1] &&
+        data.role is string && data.role in ['user', 'moderator', 'admin'] &&
+        data.isVerifiedCreator is bool &&
+        data.activeDaysCount is int && data.activeDaysCount >= 1 && data.activeDaysCount <= 100000 &&
+        data.netUpvotesCount is int && data.netUpvotesCount >= 0 && data.netUpvotesCount <= 100000000 &&
+        data.meaningfulPostsCount is int && data.meaningfulPostsCount >= 0 && data.meaningfulPostsCount <= 10000000 &&
+        data.stealthDefault is bool &&
+        isValidDateKey(data.lastActiveDate) &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidUserPrivate(data) {
+      let fields = ['email', 'ageConfirmedAt', 'createdAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        isValidEmail(data.email) &&
+        data.ageConfirmedAt is int && data.ageConfirmedAt > 0 &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidWard(data, threadId) {
+      let fields = ['threadId', 'threadTitle', 'spaceSlug', 'flair', 'notifyOnOpPost', 'savedAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.threadId is string && data.threadId == threadId && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+        data.threadTitle is string && data.threadTitle.size() >= 1 && data.threadTitle.size() <= 200 &&
+        isValidSpaceSlug(data.spaceSlug) &&
+        data.flair is string && data.flair.size() >= 1 && data.flair.size() <= 40 &&
+        data.notifyOnOpPost is bool &&
+        data.savedAt is int && data.savedAt > 0;
+    }
+
+    function isValidBlock(data, blockedUid) {
+      let fields = ['blockedUid', 'createdAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.blockedUid is string && data.blockedUid == blockedUid && data.blockedUid.size() >= 1 && data.blockedUid.size() <= 128 &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidThread(data) {
+      let fields = [
+        'spaceSlug',
+        'authorId',
+        'authorHandle',
+        'authorTier',
+        'authorVerified',
+        'isAnonymous',
+        'title',
+        'bodyMarkdown',
+        'contentWarning',
+        'flair',
+        'tags',
+        'isPinned',
+        'isLocked',
+        'status',
+        'upvotesCount',
+        'commentsCount',
+        'bookmarksCount',
+        'hotScore',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        isValidSpaceSlug(data.spaceSlug) &&
+        (data.authorId == null || (data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128)) &&
+        data.authorHandle is string && data.authorHandle.size() >= 3 && data.authorHandle.size() <= 32 &&
+        data.authorTier is int && data.authorTier in [0, 1] &&
+        data.authorVerified is bool &&
+        data.isAnonymous is bool &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 180 &&
+        data.bodyMarkdown is string && data.bodyMarkdown.size() >= 10 && data.bodyMarkdown.size() <= 20000 &&
+        (data.contentWarning == null || (data.contentWarning is string && data.contentWarning.size() >= 1 && data.contentWarning.size() <= 80)) &&
+        data.flair is string && data.flair.size() >= 1 && data.flair.size() <= 40 &&
+        isValidTags(data.tags) &&
+        data.isPinned is bool &&
+        data.isLocked is bool &&
+        isValidContentStatus(data.status) &&
+        data.upvotesCount is int && data.upvotesCount >= 0 && data.upvotesCount <= 10000000 &&
+        data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 10000000 &&
+        data.bookmarksCount is int && data.bookmarksCount >= 0 && data.bookmarksCount <= 10000000 &&
+        data.hotScore is number && data.hotScore >= -1000000000 && data.hotScore <= 1000000000 &&
+        data.createdAt is int && data.createdAt > 0 &&
+        data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    function isValidVote(data) {
+      let fields = ['kind', 'createdAt'];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.kind == 'upvote' &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidComment(data) {
+      let fields = [
+        'threadId',
+        'authorId',
+        'authorHandle',
+        'authorTier',
+        'authorVerified',
+        'isAnonymous',
+        'parentId',
+        'rootId',
+        'depth',
+        'bodyMarkdown',
+        'upvotesCount',
+        'repliesCount',
+        'isOpReply',
+        'status',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+        (data.authorId == null || (data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128)) &&
+        data.authorHandle is string && data.authorHandle.size() >= 3 && data.authorHandle.size() <= 32 &&
+        data.authorTier is int && data.authorTier in [0, 1] &&
+        data.authorVerified is bool &&
+        data.isAnonymous is bool &&
+        (data.parentId == null || (data.parentId is string && data.parentId.size() >= 1 && data.parentId.size() <= 128)) &&
+        (data.rootId == null || (data.rootId is string && data.rootId.size() >= 1 && data.rootId.size() <= 128)) &&
+        data.depth is int && data.depth in [0, 1, 2] &&
+        (
+          (data.depth == 0 && data.parentId == null && data.rootId == null) ||
+          (data.depth in [1, 2] && data.parentId is string && data.rootId is string)
+        ) &&
+        data.bodyMarkdown is string && data.bodyMarkdown.size() >= 2 && data.bodyMarkdown.size() <= 5000 &&
+        data.upvotesCount is int && data.upvotesCount >= 0 && data.upvotesCount <= 10000000 &&
+        data.repliesCount is int && data.repliesCount >= 0 && data.repliesCount <= 10000000 &&
+        data.isOpReply is bool &&
+        isValidContentStatus(data.status) &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidReport(data) {
+      let allowed = [
+        'reporterId',
+        'targetType',
+        'targetId',
+        'targetPreview',
+        'category',
+        'severity',
+        'notes',
+        'status',
+        'createdAt',
+        'resolvedAt',
+        'resolvedById'
+      ];
+      let required = [
+        'reporterId',
+        'targetType',
+        'targetId',
+        'targetPreview',
+        'category',
+        'severity',
+        'notes',
+        'status',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+        data.targetType is string && data.targetType in ['thread', 'comment', 'user'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetPreview is string && data.targetPreview.size() <= 140 &&
+        data.category is string && data.category in ['ncii', 'underage', 'doxxing', 'scam', 'spam', 'harassment', 'dmca'] &&
+        data.severity is int && data.severity in [1, 2, 3, 4] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.status is string && data.status in ['open', 'actioned', 'dismissed'] &&
+        data.createdAt is int && data.createdAt > 0 &&
+        (!('resolvedAt' in data) || (data.resolvedAt is int && data.resolvedAt > 0)) &&
+        (!('resolvedById' in data) || (data.resolvedById is string && data.resolvedById.size() >= 1 && data.resolvedById.size() <= 128));
+    }
+
+    function isValidTakedown(data, caseCode) {
+      let allowed = [
+        'caseCode',
+        'claimType',
+        'targetUrl',
+        'claimantContact',
+        'notes',
+        'status',
+        'createdAt',
+        'resolvedAt',
+        'resolvedById'
+      ];
+      let required = [
+        'caseCode',
+        'claimType',
+        'targetUrl',
+        'claimantContact',
+        'notes',
+        'status',
+        'createdAt'
+      ];
+      return caseCode.matches('^TD-[A-Z0-9]{1,12}$') &&
+        hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, required) &&
+        data.caseCode is string && data.caseCode == caseCode &&
+        data.claimType is string && data.claimType in ['ncii', 'csam', 'doxxing', 'dmca'] &&
+        data.targetUrl is string && data.targetUrl.size() >= 3 && data.targetUrl.size() <= 500 &&
+        data.claimantContact is string && data.claimantContact.size() >= 3 && data.claimantContact.size() <= 180 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.status is string && data.status in ['open', 'in_review', 'purged'] &&
+        data.createdAt is int && data.createdAt > 0 &&
+        (!('resolvedAt' in data) || (data.resolvedAt is int && data.resolvedAt > 0)) &&
+        (!('resolvedById' in data) || (data.resolvedById is string && data.resolvedById.size() >= 1 && data.resolvedById.size() <= 128));
+    }
+
+    function isValidModAuditLog(data) {
+      let fields = [
+        'actorId',
+        'actorHandle',
+        'action',
+        'targetType',
+        'targetId',
+        'reasonCode',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(data, fields) &&
+        hasRequiredFields(data, fields) &&
+        data.actorId is string && data.actorId == request.auth.uid && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+        data.actorHandle is string && data.actorHandle.size() >= 1 && data.actorHandle.size() <= 32 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 64 &&
+        data.targetType is string && data.targetType in ['thread', 'comment', 'report', 'user'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.reasonCode is string && data.reasonCode.size() >= 1 && data.reasonCode.size() <= 64 &&
+        data.createdAt is int && data.createdAt > 0;
+    }
+
+    // ===============================================================
+    // Thread Update Helpers
+    // ===============================================================
+
+    // Verifies atomic transaction vote toggle against threads/{threadId}/votes/{uid}
+    function isValidThreadVoteToggle(threadId) {
+      let votePath = /databases/$(database)/documents/threads/$(threadId)/votes/$(request.auth.uid);
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let prevVotes = resource.data.upvotesCount;
+      let nextVotes = request.resource.data.upvotesCount;
+      let hotDelta = math.abs(float(request.resource.data.hotScore) - float(resource.data.hotScore));
+
+      return isAuthenticated() &&
+        resource.data.status == 'published' &&
+        affected.hasOnly(['upvotesCount', 'hotScore']) &&
+        hotDelta <= 1.0 &&
+        (
+          (nextVotes == prevVotes + 1 && !exists(votePath) && existsAfter(votePath)) ||
+          (
+            (nextVotes == prevVotes - 1 || (prevVotes == 0 && nextVotes == 0)) &&
+            exists(votePath) && !existsAfter(votePath)
+          )
+        );
+    }
+
+    function isValidThreadCommentCounterIncrement() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isAuthenticated() &&
+        resource.data.status == 'published' &&
+        resource.data.isLocked == false &&
+        affected.hasOnly(['commentsCount', 'updatedAt']) &&
+        request.resource.data.commentsCount == resource.data.commentsCount + 1 &&
+        isRecentEpochMs(request.resource.data.updatedAt);
+    }
+
+    function isValidThreadBookmarkCounterUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let delta = request.resource.data.bookmarksCount - resource.data.bookmarksCount;
+      return isAuthenticated() &&
+        resource.data.status == 'published' &&
+        affected.hasOnly(['bookmarksCount']) &&
+        (delta == 1 || delta == -1);
+    }
+
+    function isValidThreadModUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isStaff() &&
+        affected.hasOnly(['status', 'isPinned', 'isLocked', 'updatedAt']) &&
+        isRecentEpochMs(request.resource.data.updatedAt);
+    }
+
+    function isValidParentThreadData(threadData, commentData) {
+      return threadData.status == 'published' &&
+        threadData.isLocked == false &&
+        (threadData.spaceSlug != 'r4r' || isEstablishedOrStaff()) &&
+        commentData.isOpReply == (threadData.authorId != null && threadData.authorId == request.auth.uid);
+    }
+
+    function isValidCommentOnParentThread(data) {
+      let threadPath = /databases/$(database)/documents/threads/$(data.threadId);
+      return exists(threadPath) && isValidParentThreadData(get(threadPath).data, data);
+    }
+
+    // ===============================================================
+    // 1. Public-Safe User Profiles: users/{uid}
+    // ===============================================================
+    match /users/{uid} {
+      // Zero PII stored here (email lives exclusively in user_private/{uid})
+      allow get: if true;
+      allow list: if isStaff();
+
+      // Strict self-signup: locks newcomer tier, role='user', unverified, initial counters
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, uid) &&
+        request.resource.data.trustTier == 0 &&
+        request.resource.data.role == 'user' &&
+        request.resource.data.isVerifiedCreator == false &&
+        request.resource.data.activeDaysCount == 1 &&
+        request.resource.data.netUpvotesCount == 0 &&
+        request.resource.data.meaningfulPostsCount == 0 &&
+        request.resource.data.stealthDefault == false &&
+        isRecentEpochMs(request.resource.data.createdAt);
+
+      // Owner may update ONLY safe self-owned fields; never escalate role/trustTier/verified
+      allow update: if (
+        isOwner(uid) &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, uid) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['stealthDefault', 'activeDaysCount', 'lastActiveDate', 'meaningfulPostsCount', 'displayName']) &&
+        areImmutableFieldsUnchanged(['uid', 'username', 'role', 'trustTier', 'isVerifiedCreator', 'netUpvotesCount', 'createdAt']) &&
+        (
+          request.resource.data.activeDaysCount == resource.data.activeDaysCount ||
+          (
+            request.resource.data.activeDaysCount == resource.data.activeDaysCount + 1 &&
+            request.resource.data.lastActiveDate != resource.data.lastActiveDate
+          )
+        ) &&
+        (
+          request.resource.data.meaningfulPostsCount == resource.data.meaningfulPostsCount ||
+          request.resource.data.meaningfulPostsCount == resource.data.meaningfulPostsCount + 1
+        )
+      ) || (
+        isAdmin() &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, uid) &&
+        areImmutableFieldsUnchanged(['uid', 'username', 'createdAt'])
+      );
+
+      allow delete: if false;
+
+      // -------------------------------------------------------------
+      // 1a. Personal 1-Tap Ward Bookmarks: users/{uid}/wards/{threadId}
+      // -------------------------------------------------------------
+      match /wards/{threadId} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          isValidWard(request.resource.data, threadId) &&
+          isRecentEpochMs(request.resource.data.savedAt);
+
+        allow update: if isOwner(uid) &&
+          isValidWard(request.resource.data, threadId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notifyOnOpPost']);
+
+        allow delete: if isOwner(uid);
+      }
+
+      // -------------------------------------------------------------
+      // 1b. Personal Block List: users/{uid}/blocks/{blockedUid}
+      // -------------------------------------------------------------
+      match /blocks/{blockedUid} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          blockedUid != uid &&
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          isValidBlock(request.resource.data, blockedUid) &&
+          isRecentEpochMs(request.resource.data.createdAt);
+
+        allow update: if isOwner(uid) &&
+          blockedUid != uid &&
+          isValidBlock(request.resource.data, blockedUid) &&
+          areImmutableFieldsUnchanged(['blockedUid']) &&
+          isRecentEpochMs(request.resource.data.createdAt);
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ===============================================================
+    // 2. Private User PII: user_private/{uid}
+    // ===============================================================
+    match /user_private/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+
+      allow create: if isOwner(uid) &&
+        isValidUserPrivate(request.resource.data) &&
+        isRecentEpochMs(request.resource.data.createdAt) &&
+        isRecentEpochMs(request.resource.data.ageConfirmedAt);
+
+      allow update: if isOwner(uid) &&
+        isValidUserPrivate(request.resource.data) &&
+        areImmutableFieldsUnchanged(['ageConfirmedAt', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 3. Threads: threads/{threadId}
+    // ===============================================================
+    match /threads/{threadId} {
+      // Publicly readable when published (staff can inspect quarantined/removed)
+      allow read: if resource.data.status == 'published' || isStaff();
+
+      allow create: if isAuthenticated() &&
+        isValidThread(request.resource.data) &&
+        request.resource.data.status == 'published' &&
+        (
+          (
+            // Standard authenticated member post
+            request.resource.data.isPinned == false &&
+            request.resource.data.isLocked == false &&
+            request.resource.data.upvotesCount == 1 &&
+            request.resource.data.commentsCount == 0 &&
+            request.resource.data.bookmarksCount == 0 &&
+            isRecentEpochMs(request.resource.data.createdAt) &&
+            request.resource.data.updatedAt == request.resource.data.createdAt &&
+            math.abs(
+              float(request.resource.data.hotScore) -
+              ((float(request.resource.data.createdAt) / 1000.0 - 1735689600.0) / 45000.0)
+            ) <= 1.0 &&
+            (
+              request.resource.data.spaceSlug in ['tambayan', 'confessions', 'ask-advice'] ||
+              isEstablishedOrStaff()
+            ) &&
+            (
+              (
+                request.resource.data.isAnonymous == false &&
+                request.resource.data.authorId == request.auth.uid &&
+                userDocExists() &&
+                request.resource.data.authorHandle == currentUserData().username &&
+                request.resource.data.authorTier == currentUserData().trustTier &&
+                request.resource.data.authorVerified == currentUserData().isVerifiedCreator
+              ) || (
+                request.resource.data.isAnonymous == true &&
+                request.resource.data.spaceSlug == 'confessions' &&
+                request.resource.data.authorId == null &&
+                request.resource.data.authorTier == 0 &&
+                request.resource.data.authorVerified == false &&
+                request.resource.data.authorHandle.matches('^Throwaway_[A-Z0-9]{1,8}$')
+              )
+            )
+          ) || (
+            // Staff-only starter/announcement thread creation
+            isStaff() &&
+            (
+              (request.resource.data.isAnonymous == false && request.resource.data.authorId == request.auth.uid) ||
+              (request.resource.data.isAnonymous == true && request.resource.data.spaceSlug == 'confessions' && request.resource.data.authorId == null)
+            )
+          )
+        );
+
+      allow update: if isValidThread(request.resource.data) && (
+        isValidThreadModUpdate() ||
+        isValidThreadVoteToggle(threadId) ||
+        isValidThreadCommentCounterIncrement() ||
+        isValidThreadBookmarkCounterUpdate()
+      );
+
+      // Soft-status quarantine/removal only via moderator/admin
+      allow delete: if false;
+
+      // -------------------------------------------------------------
+      // 3a. Thread Votes: threads/{threadId}/votes/{uid}
+      // -------------------------------------------------------------
+      match /votes/{uid} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          exists(/databases/$(database)/documents/threads/$(threadId)) &&
+          isValidVote(request.resource.data) &&
+          isRecentEpochMs(request.resource.data.createdAt);
+
+        allow update: if false;
+
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ===============================================================
+    // 4. Comments: comments/{commentId}
+    // ===============================================================
+    match /comments/{commentId} {
+      allow read: if resource.data.status == 'published' || isStaff();
+
+      allow create: if isAuthenticated() &&
+        isValidComment(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.isAnonymous == false &&
+        request.resource.data.status == 'published' &&
+        request.resource.data.upvotesCount == 1 &&
+        request.resource.data.repliesCount == 0 &&
+        isRecentEpochMs(request.resource.data.createdAt) &&
+        userDocExists() &&
+        request.resource.data.authorHandle == currentUserData().username &&
+        request.resource.data.authorTier == currentUserData().trustTier &&
+        request.resource.data.authorVerified == currentUserData().isVerifiedCreator &&
+        isValidCommentOnParentThread(request.resource.data);
+
+      allow update: if isValidComment(request.resource.data) && (
+        (
+          isAuthenticated() &&
+          resource.data.status == 'published' &&
+          (
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotesCount']) &&
+              request.resource.data.upvotesCount == resource.data.upvotesCount + 1
+            ) || (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['repliesCount']) &&
+              request.resource.data.repliesCount == resource.data.repliesCount + 1
+            )
+          )
+        ) || (
+          isStaff() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 5. User Safety Reports: reports/{reportId}
+    // ===============================================================
+    match /reports/{reportId} {
+      allow read: if isStaff();
+
+      allow create: if isAuthenticated() &&
+        isValidReport(request.resource.data) &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        !('resolvedAt' in request.resource.data) &&
+        !('resolvedById' in request.resource.data) &&
+        isRecentEpochMs(request.resource.data.createdAt);
+
+      allow update: if isStaff() &&
+        isValidReport(request.resource.data) &&
+        resource.data.status == 'open' &&
+        request.resource.data.status in ['actioned', 'dismissed'] &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'resolvedAt', 'resolvedById']) &&
+        areImmutableFieldsUnchanged([
+          'reporterId',
+          'targetType',
+          'targetId',
+          'targetPreview',
+          'category',
+          'severity',
+          'notes',
+          'createdAt'
+        ]) &&
+        request.resource.data.resolvedById == request.auth.uid &&
+        isRecentEpochMs(request.resource.data.resolvedAt);
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 6. Public Takedown Requests (RA 9995 / DMCA): takedown_requests/{caseCode}
+    // ===============================================================
+    match /takedown_requests/{caseCode} {
+      // Contains claimant contact PII — strictly moderator/admin read only
+      allow read: if isStaff();
+
+      // Public account-free submission portal with strict schema & length bounds
+      allow create: if isValidTakedown(request.resource.data, caseCode) &&
+        request.resource.data.status == 'open' &&
+        !('resolvedAt' in request.resource.data) &&
+        !('resolvedById' in request.resource.data) &&
+        isRecentEpochMs(request.resource.data.createdAt);
+
+      allow update: if isStaff() &&
+        isValidTakedown(request.resource.data, caseCode) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'resolvedAt', 'resolvedById']) &&
+        areImmutableFieldsUnchanged([
+          'caseCode',
+          'claimType',
+          'targetUrl',
+          'claimantContact',
+          'notes',
+          'createdAt'
+        ]) &&
+        (
+          (resource.data.status == 'open' && request.resource.data.status in ['in_review', 'purged']) ||
+          (resource.data.status == 'in_review' && request.resource.data.status == 'purged')
+        ) &&
+        (!('resolvedAt' in request.resource.data) || isRecentEpochMs(request.resource.data.resolvedAt)) &&
+        (!('resolvedById' in request.resource.data) || request.resource.data.resolvedById == request.auth.uid);
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 7. Moderation Audit Logs (Append-Only): mod_audit_logs/{logId}
+    // ===============================================================
+    match /mod_audit_logs/{logId} {
+      allow read: if isStaff();
+
+      allow create: if isStaff() &&
+        isValidModAuditLog(request.resource.data) &&
+        isRecentEpochMs(request.resource.data.createdAt);
+
+      // Strictly immutable append-only audit trail
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny Everything Else
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

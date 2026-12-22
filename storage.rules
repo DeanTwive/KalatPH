@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Default-deny Cloud Storage rules for v0.1.0 (text-only MVP).
+// Prevents unverified/EXIF-laden/NCII uploads until v0.2 Quarantine -> Hash-Scan pipeline ships.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
