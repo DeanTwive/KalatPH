@@ -23,4 +23,4 @@ For non-trivial feature deliveries, run the 3-way parallel quality gate before s
 
 ## Shared Source of Truth
 
-All specialist agents MUST align their decisions and outputs with the active baseline in `planning/v2.0/` and release specs in `planning/releases/` (`planning/v1.0/` is frozen history). If an architectural decision diverges from `planning/v2.0/`, coordinate with `kalatph-architect` and `kalatph-product-manager` to record an update in `planning/CHANGELOG.md` (or snapshot `planning/v2.1/`).
+All specialist agents MUST align their decisions and outputs with the active `v2.0` blueprints inside `devops/` (`devops/design/v2.0/`, `devops/code/v2.0/`, `devops/architecture/v2.0/`, `devops/testing/`, `devops/deployment/v2.0/`, and `devops/code/releases/`; `v1.0/` folders are frozen history). If an architectural decision diverges from `v2.0`, coordinate with `kalatph-architect` and `kalatph-product-manager` to record an update in `devops/CHANGELOG.md`.

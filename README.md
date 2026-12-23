@@ -2,7 +2,7 @@
 
 A modern, privacy-first, mobile-native Filipino 18+ community platform built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, and **Firebase Firestore + Firebase Auth**.
 
-Designed from the active blueprint in [`planning/v2.0/`](./planning/v2.0/) to surpass legacy XenForo forums with:
+Designed from the active blueprint in [`devops/`](./devops/) to surpass legacy XenForo forums with:
 - **Zero `"ty ts / wards"` spam** — 1-Tap **Wards** bookmarks + inline **Low-Effort Reply Guard**
 - **1-Tap Stealth Mode (`Shift + B`)** — `< 50ms` blur + compact mode + `"Notes — Workspace"` tab disguise (with zero hydration flash)
 - **5 Flat High-Density Launch Spaces** — `Tambayan`, `Confessions` (w/ Throwaway Alias), `Ask & Advice`, `Originals`, and `R4R & Meetups` (`Established+`)
@@ -68,9 +68,14 @@ Also enable **Email/Password** in:
 
 ## Project Structure
 
-- [`planning/v2.0/`](./planning/v2.0/) — Active master plan, architecture, database/security, and marketing/monetization blueprints (`v1.0/` preserved as archive)
+- [`devops/`](./devops/) — Separated engineering & planning hub:
+  - [`devops/design/`](./devops/design/) — Product vision, UI/UX design system, and marketing/monetization playbooks
+  - [`devops/code/`](./devops/code/) — PRDs, feature specs, and software release specs (`v0.1` → `v3.0`)
+  - [`devops/architecture/`](./devops/architecture/) — System architecture, database schema, and security/compliance blueprints
+  - [`devops/testing/`](./devops/testing/) — Testing pyramid & 3-way Quality Gate checklist
+  - [`devops/deployment/`](./devops/deployment/) — Release roadmaps, scaling triggers, and Firebase/production runbooks
 - [`.agents/plugins/kalatph-team/`](./.agents/plugins/kalatph-team/) — 9-agent production team plugin
 - [`src/domain/`](./src/domain/) — Pure business rules (5 Spaces, Hot Score, Low-Effort Spam Guard, safe zero-IP-grabber Markdown parser)
 - [`src/infrastructure/firebase/`](./src/infrastructure/firebase/) — Swappable Firebase Firestore & Auth adapters
 - [`src/components/`](./src/components/) & [`src/app/`](./src/app/) — App Router pages, Elevated Dark-Mode UI, Stealth Mode, Wards, Takedown, and Mod Queue
-- [`firestore.rules`](./firestore.rules) & [`firestore.indexes.json`](./firestore.indexes.json) — Cloud Firestore security rules & composite indexes
+- [`firestore.rules`](./firestore.rules), [`storage.rules`](./storage.rules) & [`firestore.indexes.json`](./firestore.indexes.json) — Cloud Firestore & Storage security rules + composite indexes

@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/) and Semantic Vers
 
 ---
 
+## [v2.0.2] — 2026-12-23
+
+### Reorganized
+- Renamed `planning/` → `devops/` and separated all docs cleanly into 5 engineering pillars:
+  - `devops/design/` (Product Vision, Competitive Audit, UI/UX Design System, Marketing/Growth)
+  - `devops/code/` (PRDs, Feature Specs, Software Release Specs `v0.1` → `v3.0`)
+  - `devops/architecture/` (System Architecture, Database Schema, Trust/Safety & Security)
+  - `devops/testing/` (Added `test-strategy-and-pyramid.md` & `quality-gate-checklist.md`)
+  - `devops/deployment/` (Roadmaps, Scaling Triggers, plus new `firebase-and-prod-runbook.md`)
+- Updated root `README.md` and `.agents/plugins/kalatph-team/rules/AGENTS.md` to reference `devops/`.
+
+---
+
 ## [v2.0.1] — 2026-12-22
 
 ### Added / Changed
