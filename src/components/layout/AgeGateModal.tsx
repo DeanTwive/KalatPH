@@ -14,7 +14,9 @@ export function AgeGateModal() {
   useEffect(() => {
     try {
       const confirmed = window.localStorage.getItem(AGE_KEY) === "1";
-      if (!confirmed) {
+      if (confirmed) {
+        document.documentElement.dataset.ageOk = "true";
+      } else {
         setNeedsConfirmation(true);
       }
     } catch {
@@ -25,6 +27,7 @@ export function AgeGateModal() {
   if (!needsConfirmation) return null;
 
   function handleConfirm() {
+    document.documentElement.dataset.ageOk = "true";
     try {
       window.localStorage.setItem(AGE_KEY, "1");
     } catch {
@@ -41,15 +44,15 @@ export function AgeGateModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="age-gate-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--surface-scrim)] p-4 backdrop-blur-md"
     >
       <div className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-card)] p-6 shadow-2xl">
         <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-tonal)] text-[var(--accent-primary)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-tonal)] text-[var(--accent-text)]">
             <ShieldAlert className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-[12px] font-semibold tracking-wider text-[var(--accent-primary)] uppercase">
+            <p className="text-[12px] font-semibold tracking-wider text-[var(--accent-text)] uppercase">
               18+ Adult Community Gate
             </p>
             <h2

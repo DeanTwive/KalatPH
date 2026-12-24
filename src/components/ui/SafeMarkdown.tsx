@@ -13,14 +13,19 @@ function SpoilerChip({ text }: { text: string }) {
         e.stopPropagation();
         setRevealed((r) => !r);
       }}
-      aria-label={revealed ? "Hide spoiler" : "Reveal spoiler"}
-      className={`inline rounded px-1.5 py-0.5 text-left transition-colors duration-150 ${
+      aria-expanded={revealed}
+      aria-label={revealed ? "Hide spoiler" : "Spoiler — tap to reveal"}
+      className={`inline-flex items-center rounded-md border px-2 py-1 text-left align-baseline text-[13px] transition-colors duration-150 ${
         revealed
-          ? "bg-[var(--surface-elevated)] text-[var(--text-primary)]"
-          : "bg-[var(--border-strong)] text-transparent select-none hover:bg-[var(--accent-tonal)]"
+          ? "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-primary)]"
+          : "border-[var(--border-strong)] bg-[var(--surface-elevated)] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-text)] hover:text-[var(--text-primary)]"
       }`}
     >
-      {text}
+      {revealed ? (
+        <span>{text}</span>
+      ) : (
+        <span className="select-none">Spoiler &middot; Tap to reveal</span>
+      )}
     </button>
   );
 }

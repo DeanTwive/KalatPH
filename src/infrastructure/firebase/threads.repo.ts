@@ -74,18 +74,36 @@ function mapDocToThread(snap: QueryDocumentSnapshot<DocumentData>): Thread {
   };
 }
 
-function mapError(error: unknown): Result<never> {
+function mapError(error: unknown, fallbackMessage?: string): Result<never> {
   const code = (error as { code?: string })?.code ?? "";
+  if (process.env.NODE_ENV !== "production") {
+    console.warn("[threads.repo] Firestore error:", code || "unknown", error);
+  }
   if (code === "permission-denied") {
     return err(
       "PERMISSION_DENIED",
-      "Firestore permission denied. Deploy firestore.rules or check your Firebase Console rules."
+      fallbackMessage ?? "Unable to load threads right now. Please try again in a moment."
     );
   }
-  if (code === "unavailable") {
-    return err("NETWORK_ERROR", "Unable to reach Firestore. Check your internet connection.");
+  if (code === "unavailable" || code === "deadline-exceeded") {
+    return err(
+      "NETWORK_ERROR",
+      "Unable to connect right now. Please check your internet connection and try again."
+    );
   }
-  return err("UNKNOWN", (error as Error)?.message ?? "Unexpected Firestore error.");
+  if (code === "not-found") {
+    return err("NOT_FOUND", "Thread not found or has been removed.");
+  }
+  if (code === "resource-exhausted") {
+    return err(
+      "RATE_LIMITED",
+      "Too many requests right now. Please wait a moment and try again."
+    );
+  }
+  return err(
+    "UNKNOWN",
+    fallbackMessage ?? "Unable to load threads right now. Please try again in a moment."
+  );
 }
 
 /**
@@ -172,7 +190,7 @@ export async function listThreads(opts: {
       hasMore,
     });
   } catch (e) {
-    return mapError(e);
+    return mapError(e, "Unable to load threads right now. Please try again in a moment.");
   }
 }
 
@@ -207,7 +225,7 @@ export async function getThreadById(threadId: string): Promise<Result<Thread>> {
       updatedAt: Number(d.updatedAt ?? d.createdAt ?? Date.now()),
     });
   } catch (e) {
-    return mapError(e);
+    return mapError(e, "Unable to load this thread right now. Please try again in a moment.");
   }
 }
 
@@ -286,7 +304,10 @@ export async function createThread(
 
     return ok({ id: ref.id, ...payload });
   } catch (e) {
-    return mapError(e);
+    return mapError(
+      e,
+      "Unable to publish your thread right now. Please check your permissions and try again."
+    );
   }
 }
 
@@ -323,7 +344,7 @@ export async function toggleThreadUpvote(
       ]);
 
       if (!threadSnap.exists()) {
-        throw new Error("Thread not found");
+        throw new Error("THREAD_NOT_FOUND");
       }
 
       const data = threadSnap.data();
@@ -351,7 +372,10 @@ export async function toggleThreadUpvote(
 
     return ok(outcome);
   } catch (e) {
-    return mapError(e);
+    if ((e as Error)?.message === "THREAD_NOT_FOUND") {
+      return err("NOT_FOUND", "Thread not found or has been removed.");
+    }
+    return mapError(e, "Unable to update your vote right now. Please try again.");
   }
 }
 
@@ -366,7 +390,7 @@ export async function updateThreadModStatus(
     });
     return ok(undefined);
   } catch (e) {
-    return mapError(e);
+    return mapError(e, "Unable to update thread status right now. Please try again.");
   }
 }
 
@@ -481,7 +505,7 @@ export async function seedStarterThreads(author: UserProfile): Promise<Result<nu
     await Promise.all(starters.map((s) => addDoc(collection(db, "threads"), s)));
     return ok(starters.length);
   } catch (e) {
-    return mapError(e);
+    return mapError(e, "Unable to create starter threads right now. Please try again.");
   }
 }
 

@@ -1,5 +1,6 @@
 import {
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as fbSignOut,
   updateProfile,
@@ -139,6 +140,46 @@ export async function signInAliasAccount(opts: {
       return err("UNAUTHORIZED", "Invalid email or password.");
     }
     return err("UNKNOWN", (e as Error)?.message ?? "Sign-in failed.");
+  }
+}
+
+export async function sendPasswordReset(email: string): Promise<Result<void>> {
+  const cleaned = email.trim();
+  if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+    return err("VALIDATION_ERROR", "Please enter a valid email address.");
+  }
+
+  try {
+    await sendPasswordResetEmail(auth, cleaned);
+    return ok(undefined);
+  } catch (e) {
+    const code = (e as { code?: string })?.code ?? "";
+    if (process.env.NODE_ENV !== "production") {
+      console.warn("[auth.repo] sendPasswordReset error:", code || "unknown", e);
+    }
+    if (code === "auth/invalid-email") {
+      return err("VALIDATION_ERROR", "Please enter a valid email address.");
+    }
+    if (code === "auth/user-not-found") {
+      // Return success to prevent account enumeration
+      return ok(undefined);
+    }
+    if (code === "auth/too-many-requests") {
+      return err(
+        "RATE_LIMITED",
+        "Too many reset attempts. Please wait a few minutes and try again."
+      );
+    }
+    if (code === "auth/network-request-failed") {
+      return err(
+        "NETWORK_ERROR",
+        "Unable to connect right now. Check your internet connection and try again."
+      );
+    }
+    return err(
+      "UNKNOWN",
+      "Unable to send password reset email right now. Please try again in a moment."
+    );
   }
 }
 

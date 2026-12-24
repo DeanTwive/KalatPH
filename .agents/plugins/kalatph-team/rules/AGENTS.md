@@ -1,6 +1,6 @@
 # KalatPH Production Team Routing Rules
 
-This workspace includes a 9-agent production team bundled in `.agents/plugins/kalatph-team/agents/`. Whenever a task maps cleanly to one or more specialist domains, delegate to the appropriate specialist subagent(s) via `invoke_subagent` (in parallel when independent) rather than doing everything monolithically in one turn.
+This workspace includes a 10-agent production team bundled in `.agents/plugins/kalatph-team/agents/`. Whenever a task maps cleanly to one or more specialist domains, delegate to the appropriate specialist subagent(s) via `invoke_subagent` (in parallel when independent) rather than doing everything monolithically in one turn.
 
 ## Agent Delegation Matrix
 
@@ -9,6 +9,7 @@ This workspace includes a 9-agent production team bundled in `.agents/plugins/ka
 - **Next.js / React UI Implementation, Design System Tokens, Stealth Mode, PWA** -> `kalatph-frontend-dev`
 - **API Endpoints, Drizzle/Postgres Queries, Redis Caching, BullMQ Workers, Meilisearch** -> `kalatph-backend-dev`
 - **UI/UX Visual Review, Spacing Grid, Dark Mode Contrast, Mobile Ergonomics, WCAG a11y** -> `kalatph-ui-auditor`
+- **Read-Only 3-Lens UX Critique (First-Timer, Impatient Mobile, Power User Drop-Off Audit)** -> `kalatph-ux-critic`
 - **Bug Hunting, Edge-Case Discovery, Race Conditions, Memory Leaks, Automated Tests** -> `kalatph-bug-hunter`
 - **Security Audits, Auth/RBAC, XSS/IDOR, EXIF Scrub, Trust & Safety, Legal Compliance** -> `kalatph-security-trust`
 - **Docker, CI/CD, Infrastructure, CDN/Storage ToS, Load Testing, Backups, Observability** -> `kalatph-devops-sre`

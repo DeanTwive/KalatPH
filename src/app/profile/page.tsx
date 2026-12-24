@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   BadgeCheck,
+  Ban,
   CheckCircle2,
   EyeOff,
   LogOut,
@@ -17,8 +18,19 @@ import { updateUserStealthDefault } from "@/infrastructure/firebase/auth.repo";
 import { EmptyState } from "@/components/ui/EmptyErrorStates";
 
 export default function ProfilePage() {
-  const { profile, loading, openAuthModal, signOut, refreshProfile } = useAuth();
-  const { isStealth, setStealth } = useStealth();
+  const {
+    profile,
+    loading,
+    blockedUserIds,
+    unblockUserById,
+    openAuthModal,
+    signOut,
+    refreshProfile,
+  } = useAuth();
+  const { isStealth, toggleStealth } = useStealth();
+  const [savingDefault, setSavingDefault] = useState(false);
+  const [busyUnblockUid, setBusyUnblockUid] = useState<string | null>(null);
+  const [unblockError, setUnblockError] = useState<string | null>(null);
 
   if (loading) {
     return <div className="skeleton-pulse h-48 rounded-2xl" />;
@@ -28,9 +40,11 @@ export default function ProfilePage() {
     return (
       <EmptyState
         title="Sign in to view your KalatPH profile"
-        description="Track your 3-Gate progress toward Established rank, sync your Stealth Mode preference, and manage your Wards."
+        description="Track your 3-Gate progress toward Established rank, sync your Stealth Mode preference, and manage your Saved Threads (Wards)."
         actionLabel="Create Alias / Sign In"
-        onAction={openAuthModal}
+        onAction={() =>
+          openAuthModal("Sign in with a private alias to view your profile and settings.")
+        }
       />
     );
   }
@@ -63,12 +77,32 @@ export default function ProfilePage() {
     },
   ];
 
+  const blockedList = Array.from(blockedUserIds);
+
   async function handleToggleStealthDefault() {
-    if (!profile) return;
-    const next = !isStealth;
-    setStealth(next);
-    await updateUserStealthDefault(profile.uid, next);
-    await refreshProfile();
+    if (!profile || savingDefault) return;
+    setSavingDefault(true);
+    try {
+      const nextDefault = !profile.stealthDefault;
+      await updateUserStealthDefault(profile.uid, nextDefault);
+      await refreshProfile();
+    } finally {
+      setSavingDefault(false);
+    }
+  }
+
+  async function handleUnblock(blockedUid: string) {
+    if (busyUnblockUid) return;
+    setBusyUnblockUid(blockedUid);
+    setUnblockError(null);
+    try {
+      const ok = await unblockUserById(blockedUid);
+      if (!ok) {
+        setUnblockError("Could not unblock that account right now. Please try again.");
+      }
+    } finally {
+      setBusyUnblockUid(null);
+    }
   }
 
   return (
@@ -76,11 +110,11 @@ export default function ProfilePage() {
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-tonal)] text-[var(--accent-primary)]">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent-tonal)] text-[var(--accent-text)]">
               <User className="h-7 w-7" />
             </div>
             <div>
-              <h1 className="flex items-center gap-1.5 text-[20px] font-bold">
+              <h1 className="flex items-center gap-1.5 text-[20px] font-bold text-[var(--text-primary)]">
                 @{profile.username}
                 {profile.isVerifiedCreator && (
                   <BadgeCheck className="h-5 w-5 text-[var(--semantic-verified)]" />
@@ -91,7 +125,7 @@ export default function ProfilePage() {
                   {profile.trustTier === 1 ? "Established" : "Newcomer"}
                 </span>
                 {profile.role !== "user" && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tonal)] px-2 py-0.5 font-semibold text-[var(--accent-primary)] uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tonal)] px-2 py-0.5 font-semibold text-[var(--accent-text)] uppercase">
                     <Shield className="h-3 w-3" />
                     {profile.role}
                   </span>
@@ -113,7 +147,7 @@ export default function ProfilePage() {
 
       {/* Transparent 3-Gate Established Progress */}
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
-        <h2 className="mb-1 flex items-center gap-2 text-[17px] font-bold">
+        <h2 className="mb-1 flex items-center gap-2 text-[17px] font-bold text-[var(--text-primary)]">
           <Sparkles className="h-5 w-5 text-[var(--semantic-verified)]" />
           Established Rank Progress
         </h2>
@@ -154,30 +188,109 @@ export default function ProfilePage() {
       </section>
 
       {/* Privacy & Stealth Controls */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-[16px] font-bold">
+      <section className="space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="flex items-center gap-2 text-[16px] font-bold text-[var(--text-primary)]">
               <EyeOff className="h-5 w-5 text-[var(--semantic-verified)]" />
-              Stealth Mode Default
+              Current Session Stealth Mode
             </h2>
             <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              Automatically blur sensitive previews and disguise browser tabs as &ldquo;Notes — Workspace&rdquo;.
+              Immediately blur sensitive previews and disguise this tab as &ldquo;Notes —
+              Workspace&rdquo; right now. (Shortcut: Shift+B or Ctrl/Cmd+Shift+B)
             </p>
           </div>
           <button
             type="button"
-            onClick={handleToggleStealthDefault}
+            onClick={toggleStealth}
             aria-pressed={isStealth}
             className={`min-h-12 shrink-0 rounded-xl px-4 text-[13px] font-semibold transition-colors ${
               isStealth
-                ? "bg-[var(--semantic-verified)] text-black"
-                : "bg-[var(--surface-elevated)] text-[var(--text-primary)]"
+                ? "bg-[var(--semantic-verified)] text-[var(--semantic-on-bright)]"
+                : "bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
             }`}
           >
-            {isStealth ? "Enabled" : "Disabled"}
+            {isStealth ? "Active Now" : "Off Now"}
           </button>
         </div>
+
+        <div className="border-t border-[var(--border-subtle)] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[15px] font-bold text-[var(--text-primary)]">
+                Always start in Stealth Mode (Account Default)
+              </h3>
+              <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+                Saved to your account. Automatically enables Stealth Mode whenever you open
+                KalatPH in a new session.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={savingDefault}
+              onClick={handleToggleStealthDefault}
+              aria-pressed={profile.stealthDefault}
+              className={`min-h-12 shrink-0 rounded-xl px-4 text-[13px] font-semibold transition-colors disabled:opacity-50 ${
+                profile.stealthDefault
+                  ? "bg-[var(--semantic-verified)] text-[var(--semantic-on-bright)]"
+                  : "bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+              }`}
+            >
+              {savingDefault
+                ? "Saving..."
+                : profile.stealthDefault
+                  ? "Enabled"
+                  : "Disabled"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Blocked Users Management */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
+        <h2 className="mb-1 flex items-center gap-2 text-[16px] font-bold text-[var(--text-primary)]">
+          <Ban className="h-5 w-5 text-[var(--semantic-danger-text)]" />
+          Blocked Users ({blockedList.length})
+        </h2>
+        <p className="mb-4 text-[13px] text-[var(--text-secondary)]">
+          Threads and replies from blocked accounts are automatically hidden across your feed.
+        </p>
+
+        {unblockError && (
+          <p role="alert" className="mb-3 text-[13px] text-[var(--semantic-danger-text)]">
+            {unblockError}
+          </p>
+        )}
+
+        {blockedList.length === 0 ? (
+          <p className="rounded-xl bg-[var(--surface-elevated)] px-4 py-3 text-[13px] text-[var(--text-muted)]">
+            You have not blocked any users.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {blockedList.map((blockedUid) => {
+              const isBusy = busyUnblockUid === blockedUid;
+              return (
+                <li
+                  key={blockedUid}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-4 py-2.5"
+                >
+                  <span className="font-mono-code min-w-0 truncate text-[13px] text-[var(--text-primary)]">
+                    {blockedUid}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleUnblock(blockedUid)}
+                    className="inline-flex min-h-12 shrink-0 items-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-card)] px-4 text-[13px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50"
+                  >
+                    {isBusy ? "Unblocking..." : "Unblock"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );

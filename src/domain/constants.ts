@@ -110,23 +110,42 @@ export const ESTABLISHED_GATES = {
 const SPAM_REPLY_TOKENS = new Set([
   "ty",
   "ty ts",
+  "ty po",
+  "ty po ts",
+  "ty ts po",
   "tyts",
   "ts",
   "wards",
   "ward",
   "pawards",
   "pa-wards",
+  "pa wards",
+  "pa wards po",
+  "pa-wards po",
   "bm",
   "pabm",
   "pa-bm",
+  "pa bm",
+  "pa bm po",
+  "pa-bm po",
   "up",
+  "up ko lang",
+  "up ko lang po",
   "pasilip",
+  "pa silip",
   "silip",
+  "patambay",
+  "pa tambay",
   "salamat",
+  "salamat ts",
+  "salamat po",
+  "salamat po ts",
   "thanks",
+  "thanks ts",
   "thx",
   "tnx",
   "ff",
+  "ff po",
   "follow",
   "following",
   "dot",
@@ -137,16 +156,27 @@ const SPAM_REPLY_TOKENS = new Set([
   "bookmarked",
 ]);
 
+const PUNCTUATION_ONLY_RE = /^[.!?,~_-]+$/;
+const SHORT_SPAM_PREFIX_RE = /^(?:ty|ts|bm|up|ward|silip|thx|tnx|ff)\b/;
+const TAGLISH_FILLER_RE =
+  /^(?:(?:pa[\s-]?|maraming\s+)?(?:wards?|warding|bm|up|bump|ff|follow(?:ing)?|silip|tambay|ty(?:vm|ts)?|thx|tnx|thanks?|thank\s+you|salamat|ts|saved?|bookmarked?))(?:\s+(?:po|ko|lang|muna|ts|op|lods|lodz|boss|bos|sir|maam|master|idolo?|dito|here|din|rin|na|ty|thx|tnx|thanks|salamat|wards?|bm|up|ff)){0,4}$/;
+
 export function isLowEffortSpamReply(raw: string): boolean {
-  const normalized = raw
-    .trim()
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (PUNCTUATION_ONLY_RE.test(trimmed)) return true;
+
+  const normalized = trimmed
     .toLowerCase()
     .replace(/[!?.~,]+$/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/[,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   if (!normalized) return false;
   if (SPAM_REPLY_TOKENS.has(normalized)) return true;
-  if (normalized.length < 10 && /^(ty|ts|bm|up|ward|silip|thx|tnx)\b/.test(normalized)) {
+  if (TAGLISH_FILLER_RE.test(normalized)) return true;
+  if (normalized.length < 10 && SHORT_SPAM_PREFIX_RE.test(normalized)) {
     return true;
   }
   return false;

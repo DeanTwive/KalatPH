@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { onAuthStateChanged } from "firebase/auth";
@@ -15,7 +16,12 @@ import {
   signOutAccount,
 } from "@/infrastructure/firebase/auth.repo";
 import { listUserWards } from "@/infrastructure/firebase/bookmarks.repo";
-import { listBlockedUserIds } from "@/infrastructure/firebase/safety.repo";
+import {
+  blockUser,
+  listBlockedUserIds,
+  unblockUser,
+} from "@/infrastructure/firebase/safety.repo";
+import { useStealth } from "@/state/stealth-context";
 import type { UserProfile, WardBookmark } from "@/domain/types";
 
 interface AuthContextValue {
@@ -25,21 +31,40 @@ interface AuthContextValue {
   wardIds: Set<string>;
   blockedUserIds: Set<string>;
   authModalOpen: boolean;
-  openAuthModal: () => void;
+  authModalReason: string | null;
+  openAuthModal: (reason?: string) => void;
   closeAuthModal: () => void;
+  blockUserById: (blockedUid: string) => Promise<boolean>;
+  unblockUserById: (blockedUid: string) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
   refreshWards: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const STEALTH_SESSION_OVERRIDE_KEY = "kalat_stealth_override";
+
+function hasExplicitStealthOverrideInSession(): boolean {
+  try {
+    return window.sessionStorage.getItem(STEALTH_SESSION_OVERRIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { setStealth, hasSessionOverride } = useStealth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [wards, setWards] = useState<WardBookmark[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<Set<string>>(new Set());
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+
+  const blockedIdsRef = useRef<Set<string>>(blockedUserIds);
+  blockedIdsRef.current = blockedUserIds;
+
+  const stealthAutoAppliedUidRef = useRef<string | null>(null);
 
   const loadUserExtras = useCallback(async (uid: string) => {
     const [wardsRes, blocked] = await Promise.all([
@@ -90,6 +115,94 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadUserExtras]);
 
+  // Apply saved stealthDefault automatically once per signed-in session unless overridden
+  useEffect(() => {
+    if (!profile) {
+      stealthAutoAppliedUidRef.current = null;
+      return;
+    }
+    if (stealthAutoAppliedUidRef.current === profile.uid) return;
+    stealthAutoAppliedUidRef.current = profile.uid;
+
+    if (
+      profile.stealthDefault &&
+      !hasSessionOverride &&
+      !hasExplicitStealthOverrideInSession()
+    ) {
+      setStealth(true, { markSessionOverride: false });
+    }
+  }, [profile, hasSessionOverride, setStealth]);
+
+  const openAuthModal = useCallback((reason?: string) => {
+    const cleaned =
+      typeof reason === "string" && reason.trim().length > 0
+        ? reason.trim()
+        : null;
+    setAuthModalReason(cleaned);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+    setAuthModalReason(null);
+  }, []);
+
+  const blockUserById = useCallback(async (blockedUid: string): Promise<boolean> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !blockedUid || blockedUid === uid) return false;
+
+    const wasAlreadyBlocked = blockedIdsRef.current.has(blockedUid);
+    if (!wasAlreadyBlocked) {
+      setBlockedUserIds((prev) => {
+        const next = new Set(prev);
+        next.add(blockedUid);
+        return next;
+      });
+    }
+
+    const res = await blockUser(uid, blockedUid);
+    if (!res.ok) {
+      if (!wasAlreadyBlocked && auth.currentUser?.uid === uid) {
+        setBlockedUserIds((prev) => {
+          if (!prev.has(blockedUid)) return prev;
+          const next = new Set(prev);
+          next.delete(blockedUid);
+          return next;
+        });
+      }
+      return false;
+    }
+    return true;
+  }, []);
+
+  const unblockUserById = useCallback(async (blockedUid: string): Promise<boolean> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !blockedUid) return false;
+
+    const wasBlocked = blockedIdsRef.current.has(blockedUid);
+    if (wasBlocked) {
+      setBlockedUserIds((prev) => {
+        const next = new Set(prev);
+        next.delete(blockedUid);
+        return next;
+      });
+    }
+
+    const res = await unblockUser(uid, blockedUid);
+    if (!res.ok) {
+      if (wasBlocked && auth.currentUser?.uid === uid) {
+        setBlockedUserIds((prev) => {
+          if (prev.has(blockedUid)) return prev;
+          const next = new Set(prev);
+          next.add(blockedUid);
+          return next;
+        });
+      }
+      return false;
+    }
+    return true;
+  }, []);
+
   const refreshProfile = useCallback(async () => {
     if (!auth.currentUser) return;
     const synced = await fetchOrSyncUserProfile(auth.currentUser.uid);
@@ -119,8 +232,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       wardIds,
       blockedUserIds,
       authModalOpen,
-      openAuthModal: () => setAuthModalOpen(true),
-      closeAuthModal: () => setAuthModalOpen(false),
+      authModalReason,
+      openAuthModal,
+      closeAuthModal,
+      blockUserById,
+      unblockUserById,
       refreshProfile,
       refreshWards,
       signOut,
@@ -132,6 +248,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       wardIds,
       blockedUserIds,
       authModalOpen,
+      authModalReason,
+      openAuthModal,
+      closeAuthModal,
+      blockUserById,
+      unblockUserById,
       refreshProfile,
       refreshWards,
       signOut,

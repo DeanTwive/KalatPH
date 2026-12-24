@@ -63,6 +63,11 @@ h4,
   font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Zero 1-frame Age Gate flash: keep main content hidden until 18+ gate is confirmed */
+html:not([data-age-ok="true"]) main {
+  visibility: hidden;
+}
+
 /* Stealth Mode (< 50ms client-side blur, frame-0 gating, tap-to-peek ONLY — no accidental hover unblur) */
 html[data-stealth="true"] .stealth-blur {
   filter: blur(18px);

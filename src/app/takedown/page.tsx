@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { CheckCircle2, Scale, ShieldAlert } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, Check, CheckCircle2, Copy, Scale, ShieldAlert } from "lucide-react";
 import { submitPublicTakedown } from "@/infrastructure/firebase/safety.repo";
 import type { TakedownSubmission } from "@/domain/types";
 
@@ -14,6 +15,31 @@ export default function TakedownPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<TakedownSubmission | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  async function handleCopyCaseCode(caseCode: string) {
+    try {
+      await navigator.clipboard.writeText(caseCode);
+      setCopiedCode(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedCode(false);
+        copyTimerRef.current = null;
+      }, 2500);
+    } catch {
+      // Fallback: prompt user if clipboard API is unavailable
+      setCopiedCode(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,14 +69,16 @@ export default function TakedownPage() {
     <div className="space-y-4">
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6">
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--semantic-danger-tonal)] text-[var(--semantic-danger)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--semantic-danger-tonal)] text-[var(--semantic-danger-text)]">
             <Scale className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold tracking-wider text-[var(--semantic-danger)] uppercase">
+            <p className="text-[11px] font-semibold tracking-wider text-[var(--semantic-danger-text)] uppercase">
               No Account Required &bull; RA 9995 / RA 11930 / DMCA
             </p>
-            <h1 className="text-[20px] font-bold">Public Takedown &amp; Privacy Removal</h1>
+            <h1 className="text-[20px] font-bold text-[var(--text-primary)]">
+              Public Takedown &amp; Privacy Removal
+            </h1>
           </div>
         </div>
 
@@ -65,16 +93,44 @@ export default function TakedownPage() {
       {receipt ? (
         <section className="rounded-2xl border border-[var(--semantic-success)]/40 bg-[var(--surface-card)] p-6 text-center">
           <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-[var(--semantic-success)]" />
-          <h2 className="mb-1 text-[18px] font-bold">Takedown Request Logged</h2>
+          <h2 className="mb-1 text-[18px] font-bold text-[var(--text-primary)]">
+            Takedown Request Logged
+          </h2>
           <p className="mb-3 text-[14px] text-[var(--text-secondary)]">
             Save your tracking reference code below:
           </p>
           <p className="font-mono-code mb-4 inline-block rounded-xl bg-[var(--surface-elevated)] px-5 py-2.5 text-[18px] font-bold text-[var(--semantic-verified)]">
             {receipt.caseCode}
           </p>
-          <p className="text-[13px] text-[var(--text-secondary)]">
+          <p className="mb-5 text-[13px] text-[var(--text-secondary)]">
             High-severity NCII and safety reports are prioritized immediately (&lt; 24h SLA).
           </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => handleCopyCaseCode(receipt.caseCode)}
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-[14px] font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+            >
+              {copiedCode ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  Copied ✓
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  Copy Case Code
+                </>
+              )}
+            </button>
+            <Link
+              href="/"
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-5 text-[14px] font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Return to Feed
+            </Link>
+          </div>
         </section>
       ) : (
         <form
@@ -158,7 +214,10 @@ export default function TakedownPage() {
           </label>
 
           {errorMsg && (
-            <div className="flex items-center gap-2 rounded-xl bg-[var(--semantic-danger-tonal)] p-3 text-[13px] text-[var(--semantic-danger)]">
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl bg-[var(--semantic-danger-tonal)] p-3 text-[13px] text-[var(--semantic-danger-text)]"
+            >
               <ShieldAlert className="h-4 w-4 shrink-0" />
               {errorMsg}
             </div>
@@ -167,7 +226,7 @@ export default function TakedownPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-12 w-full rounded-xl bg-[var(--semantic-danger)] text-[14px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="min-h-12 w-full rounded-xl bg-[var(--semantic-danger)] text-[14px] font-semibold text-[var(--semantic-on-danger)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {submitting ? "Submitting..." : "Submit Takedown Request"}
           </button>

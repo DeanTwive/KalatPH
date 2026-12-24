@@ -1,18 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowBigUp, Bookmark, Send, Sparkles, X } from "lucide-react";
 import { detectDoxxingWarning, isLowEffortSpamReply } from "@/domain/constants";
 import type { Comment } from "@/domain/types";
 
 export function CommentComposer({
   replyingTo,
+  prefillMention,
+  textareaRef,
   onCancelReply,
   onSubmitComment,
   onQuickWard,
   onQuickUpvote,
 }: {
   replyingTo: Comment | null;
+  prefillMention?: string | null;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
   onCancelReply: () => void;
   onSubmitComment: (body: string) => Promise<string | null>;
   onQuickWard: () => void;
@@ -25,12 +29,29 @@ export function CommentComposer({
 
   const doxxingAlert = detectDoxxingWarning(body);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!body.trim() || doxxingAlert) return;
+  useEffect(() => {
+    if (!prefillMention) return;
+    const cleanHandle = prefillMention.trim().replace(/^@/, "");
+    if (!cleanHandle) return;
+    const mentionPrefix = `@${cleanHandle} `;
+
+    setBody((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed || /^@[a-zA-Z0-9_]+$/.test(trimmed)) {
+        return mentionPrefix;
+      }
+      if (prev.startsWith(mentionPrefix)) return prev;
+      return prev;
+    });
+    setSpamNudge(false);
+    setSubmitError(null);
+  }, [prefillMention, replyingTo?.id]);
+
+  async function submitBody(bypassSpamGuard: boolean) {
+    if (!body.trim() || doxxingAlert || submitting) return;
 
     // Anti-XenForo Low-Effort Spam Guard (planning/v2.0/02-core-features-and-prd.md)
-    if (isLowEffortSpamReply(body)) {
+    if (!bypassSpamGuard && isLowEffortSpamReply(body)) {
       setSpamNudge(true);
       return;
     }
@@ -48,21 +69,35 @@ export function CommentComposer({
     }
   }
 
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitBody(false);
+  }
+
+  function handleCancel() {
+    setBody((prev) => (/^@[a-zA-Z0-9_]+\s*$/.test(prev.trim()) ? "" : prev));
+    setSpamNudge(false);
+    onCancelReply();
+  }
+
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4"
+      className="scroll-mt-24 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4"
     >
       {replyingTo && (
-        <div className="mb-2 flex items-center justify-between rounded-lg bg-[var(--surface-elevated)] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--surface-elevated)] px-3 py-1 text-[12px] text-[var(--text-secondary)]">
           <span className="truncate">
-            Replying to <strong className="text-[var(--text-primary)]">@{replyingTo.authorHandle}</strong>
+            Replying to{" "}
+            <strong className="text-[var(--text-primary)]">
+              @{replyingTo.authorHandle}
+            </strong>
           </span>
           <button
             type="button"
-            onClick={onCancelReply}
+            onClick={handleCancel}
             aria-label="Cancel reply"
-            className="inline-flex h-12 w-12 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -70,6 +105,7 @@ export function CommentComposer({
       )}
 
       <textarea
+        ref={textareaRef}
         rows={3}
         maxLength={5000}
         aria-label="Write a reply"
@@ -79,7 +115,7 @@ export function CommentComposer({
           if (spamNudge) setSpamNudge(false);
           if (submitError) setSubmitError(null);
         }}
-        placeholder="Share a thoughtful reply... (Use Wards to bookmark instead of commenting 'wards' or 'ty ts'!)"
+        placeholder="Share a thoughtful reply... (Use Save (Wards) to bookmark instead of commenting 'wards' or 'ty ts'!)"
         className="mb-3 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3 text-[14px] leading-[22px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-text)]"
       />
 
@@ -90,14 +126,15 @@ export function CommentComposer({
           className="mb-3 rounded-xl border border-[var(--semantic-warning)]/40 bg-[var(--semantic-warning-tonal)] p-3.5"
         >
           <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--semantic-warning)]">
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4 shrink-0" />
             Keep threads clean — no need to comment &ldquo;{body.trim()}&rdquo;!
           </p>
           <p className="mb-3 text-[12px] text-[var(--text-secondary)]">
-            Use 1-Tap <strong>Wards</strong> to save &amp; get OP update alerts, or tap{" "}
-            <strong>Upvote</strong> to appreciate OP. (Or expand your reply to add to the discussion.)
+            Use 1-Tap <strong>Save (Wards)</strong> to bookmark &amp; get OP update alerts, or
+            tap <strong>Upvote</strong> to appreciate OP. (Or expand your reply to add to the
+            discussion.)
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -105,7 +142,7 @@ export function CommentComposer({
                 setBody("");
                 setSpamNudge(false);
               }}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--semantic-success)] px-3 text-[13px] font-semibold text-black"
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-[var(--semantic-success)] px-4 text-[13px] font-semibold text-[var(--semantic-on-bright)]"
             >
               <Bookmark className="h-4 w-4" />
               Save to Wards
@@ -117,11 +154,21 @@ export function CommentComposer({
                 setBody("");
                 setSpamNudge(false);
               }}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-[13px] font-semibold text-white"
+              className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-[13px] font-semibold text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)]"
             >
               <ArrowBigUp className="h-4 w-4" />
               Upvote OP
             </button>
+            {Boolean(replyingTo) && (
+              <button
+                type="button"
+                disabled={submitting || Boolean(doxxingAlert)}
+                onClick={() => submitBody(true)}
+                className="inline-flex min-h-12 items-center rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-4 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+              >
+                Post anyway
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -135,7 +182,7 @@ export function CommentComposer({
         </p>
       )}
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] text-[var(--text-muted)]">
           Supports **bold**, *italic*, ||spoilers||
         </span>

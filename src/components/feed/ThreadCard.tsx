@@ -33,30 +33,48 @@ export const ThreadCard = React.memo(function ThreadCard({
   onReport,
 }: ThreadCardProps) {
   const space = SPACE_MAP[thread.spaceSlug];
-  const isSensitive = Boolean(thread.contentWarning || space?.isNsfwDefault);
+  const isExplicitSpace = Boolean(space?.isNsfwDefault);
+  const isSensitive = Boolean(thread.contentWarning || isExplicitSpace);
 
   return (
     <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)]">
       {/* Meta Row */}
       <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
         {thread.isPinned && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tonal)] px-2 py-0.5 font-semibold text-[var(--accent-primary)]">
+          <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-tonal)] px-2 py-0.5 font-semibold text-[var(--accent-text)]">
             <Pin className="h-3 w-3" />
             Pinned
           </span>
         )}
-        <span className="rounded-md bg-[var(--surface-elevated)] px-2 py-0.5 font-semibold text-[var(--text-primary)]">
+
+        <span
+          className={`rounded-md bg-[var(--surface-elevated)] px-2 py-0.5 font-semibold text-[var(--text-primary)] ${
+            isExplicitSpace ? "stealth-hide" : ""
+          }`}
+        >
           {space?.name ?? thread.spaceSlug}
         </span>
-        <span className="rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-medium">
+        {isExplicitSpace && (
+          <span className="stealth-only rounded-md bg-[var(--surface-elevated)] px-2 py-0.5 font-semibold text-[var(--text-secondary)]">
+            Note
+          </span>
+        )}
+
+        <span
+          className={`rounded-md border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-medium ${
+            isSensitive ? "stealth-hide" : ""
+          }`}
+        >
           {thread.flair}
         </span>
+
         {thread.contentWarning && (
-          <span className="inline-flex items-center gap-1 rounded-md bg-[var(--semantic-warning-tonal)] px-2 py-0.5 text-[11px] font-semibold text-[var(--semantic-warning)]">
+          <span className="stealth-hide inline-flex items-center gap-1 rounded-md bg-[var(--semantic-warning-tonal)] px-2 py-0.5 text-[11px] font-semibold text-[var(--semantic-warning)]">
             <ShieldAlert className="h-3 w-3" />
             CW: {thread.contentWarning}
           </span>
         )}
+
         <span className="ml-auto truncate text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
             @{thread.authorHandle}
@@ -73,7 +91,11 @@ export const ThreadCard = React.memo(function ThreadCard({
 
       {/* Title & Preview */}
       <Link href={`/t/${thread.id}`} className="group block">
-        <h2 className="mb-1.5 line-clamp-2 text-[16px] leading-[22px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary-hover)]">
+        <h2
+          className={`mb-1.5 line-clamp-2 text-[16px] leading-[22px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] ${
+            isSensitive ? "stealth-blur" : ""
+          }`}
+        >
           {thread.title}
         </h2>
         <p
@@ -91,6 +113,7 @@ export const ThreadCard = React.memo(function ThreadCard({
           type="button"
           onClick={() => onToggleUpvote(thread)}
           aria-pressed={hasUpvoted}
+          aria-label={hasUpvoted ? "Remove upvote" : "Upvote thread"}
           className={`inline-flex min-h-12 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold transition-colors duration-150 ${
             hasUpvoted
               ? "bg-[var(--accent-tonal)] text-[var(--accent-text)]"
@@ -103,13 +126,14 @@ export const ThreadCard = React.memo(function ThreadCard({
 
         <Link
           href={`/t/${thread.id}`}
+          aria-label={`${thread.commentsCount} comments`}
           className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-[var(--surface-elevated)] px-3 text-[13px] font-semibold text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
         >
           <MessageSquare className="h-4 w-4" />
           <span>{thread.commentsCount}</span>
         </Link>
 
-        {/* 1-Tap Wards Bookmark (Eliminates "wards / bm" reply spam!) */}
+        {/* 1-Tap Save (Wards) Bookmark */}
         <button
           type="button"
           onClick={() => onToggleWard(thread)}
@@ -121,14 +145,14 @@ export const ThreadCard = React.memo(function ThreadCard({
           }`}
         >
           <Bookmark className={`h-4 w-4 ${isWarded ? "fill-current" : ""}`} />
-          <span>{isWarded ? "Warded" : "Wards"}</span>
+          <span>{isWarded ? "Saved ✓" : "Save (Wards)"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onReport(thread)}
           aria-label="Report thread"
-          className="ml-auto inline-flex h-12 w-12 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--semantic-danger)]"
+          className="ml-auto inline-flex h-12 w-12 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-elevated)] hover:text-[var(--semantic-danger-text)]"
         >
           <Flag className="h-4 w-4" />
         </button>

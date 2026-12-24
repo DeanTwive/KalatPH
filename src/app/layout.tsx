@@ -27,14 +27,17 @@ export const viewport: Viewport = {
 };
 
 /**
- * Blocking pre-paint script to enforce Stealth Mode before first frame
- * (zero visual hydration flash on public transit / shared screens).
+ * Blocking pre-paint script to enforce Stealth Mode and 18+ Age Gate state
+ * before first frame (zero visual hydration flash on public transit / shared screens).
  */
-const STEALTH_INIT_SCRIPT = `
+const PRE_PAINT_INIT_SCRIPT = `
 try {
   if (localStorage.getItem('kalat_stealth') === '1') {
     document.documentElement.dataset.stealth = 'true';
     document.title = 'Notes — Workspace';
+  }
+  if (localStorage.getItem('kalat_age_ok') === '1') {
+    document.documentElement.dataset.ageOk = 'true';
   }
 } catch (_) {}
 `;
@@ -45,7 +48,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: STEALTH_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)]">
         <StealthProvider>

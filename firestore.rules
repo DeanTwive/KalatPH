@@ -90,11 +90,17 @@ rules_version = '2';
 //   - rootId: string | null (required, immutable, null if depth==0 else 1..128 chars)
 //   - depth: int (required, immutable, 0 | 1 | 2)
 //   - bodyMarkdown: string (required, immutable, 2..5000 chars)
-//   - upvotesCount: int (required, 0..10000000; 1 on create; +1 per update)
+//   - upvotesCount: int (required, 0..10000000; 1 on create; tx-verified vote toggle)
 //   - repliesCount: int (required, 0..10000000; 0 on create; +1 per update)
 //   - isOpReply: bool (required, immutable)
 //   - status: string (required, 'published'|'quarantined'|'removed'; 'published' on create; staff-mutable)
 //   - createdAt: int (required, immutable, epoch ms)
+//
+// Subcollection: comments/{commentId}/votes
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - kind: string (required, 'upvote')
+//   - createdAt: int (required, epoch ms)
 //
 // Collection: reports
 // Document ID: auto-generated {reportId}
@@ -528,16 +534,42 @@ service cloud.firestore {
       let affected = request.resource.data.diff(resource.data).affectedKeys();
       let prevVotes = resource.data.upvotesCount;
       let nextVotes = request.resource.data.upvotesCount;
-      let hotDelta = math.abs(float(request.resource.data.hotScore) - float(resource.data.hotScore));
+      let prevHot = float(resource.data.hotScore);
+      let nextHot = float(request.resource.data.hotScore);
 
       return isAuthenticated() &&
         resource.data.status == 'published' &&
         affected.hasOnly(['upvotesCount', 'hotScore']) &&
-        hotDelta <= 1.0 &&
+        (
+          nextVotes > prevVotes
+            ? (nextHot >= prevHot && nextHot - prevHot <= 1.0)
+            : (nextHot <= prevHot && prevHot - nextHot <= 1.0)
+        ) &&
         (
           (nextVotes == prevVotes + 1 && !exists(votePath) && existsAfter(votePath)) ||
           (
             (nextVotes == prevVotes - 1 || (prevVotes == 0 && nextVotes == 0)) &&
+            nextVotes >= 0 &&
+            exists(votePath) && !existsAfter(votePath)
+          )
+        );
+    }
+
+    // Verifies atomic transaction vote toggle against comments/{commentId}/votes/{uid}
+    function isValidCommentVoteToggle(commentId) {
+      let votePath = /databases/$(database)/documents/comments/$(commentId)/votes/$(request.auth.uid);
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let prevVotes = resource.data.upvotesCount;
+      let nextVotes = request.resource.data.upvotesCount;
+
+      return isAuthenticated() &&
+        resource.data.status == 'published' &&
+        affected.hasOnly(['upvotesCount']) &&
+        (
+          (nextVotes == prevVotes + 1 && !exists(votePath) && existsAfter(votePath)) ||
+          (
+            (nextVotes == prevVotes - 1 || (prevVotes == 0 && nextVotes == 0)) &&
+            nextVotes >= 0 &&
             exists(votePath) && !existsAfter(votePath)
           )
         );
@@ -793,18 +825,12 @@ service cloud.firestore {
         isValidCommentOnParentThread(request.resource.data);
 
       allow update: if isValidComment(request.resource.data) && (
+        isValidCommentVoteToggle(commentId) ||
         (
           isAuthenticated() &&
           resource.data.status == 'published' &&
-          (
-            (
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotesCount']) &&
-              request.resource.data.upvotesCount == resource.data.upvotesCount + 1
-            ) || (
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['repliesCount']) &&
-              request.resource.data.repliesCount == resource.data.repliesCount + 1
-            )
-          )
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['repliesCount']) &&
+          request.resource.data.repliesCount == resource.data.repliesCount + 1
         ) || (
           isStaff() &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
@@ -812,6 +838,22 @@ service cloud.firestore {
       );
 
       allow delete: if false;
+
+      // -------------------------------------------------------------
+      // 4a. Comment Votes: comments/{commentId}/votes/{uid}
+      // -------------------------------------------------------------
+      match /votes/{uid} {
+        allow read: if isOwner(uid);
+
+        allow create: if isOwner(uid) &&
+          exists(/databases/$(database)/documents/comments/$(commentId)) &&
+          isValidVote(request.resource.data) &&
+          isRecentEpochMs(request.resource.data.createdAt);
+
+        allow update: if false;
+
+        allow delete: if isOwner(uid);
+      }
     }
 
     // ===============================================================
